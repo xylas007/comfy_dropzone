@@ -12,6 +12,7 @@ from server import PromptServer
 import folder_paths
 
 WEB_DIRECTORY = "./web"
+VERSION = 4   # must match VERSION in web/dropzone.js
 
 ALLOWED_EXT = {
     ".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".onnx",
@@ -133,6 +134,7 @@ async def dropzone_info(request):
     folders = await loop.run_in_executor(None, _scan_models)
     return web.json_response({
         "ok": True,
+        "version": VERSION,
         "models_dir": _models_root(),
         "folders": folders,
         "volume_commit": bool(os.environ.get("MODAL_VOLUME_NAME")),
