@@ -2,7 +2,7 @@
 
 **Drag & drop LoRAs, checkpoints and other model files straight into your ComfyUI server — no SSH, no CLI, no re-deploys.**
 
-A ComfyUI custom node that adds a big upload panel to your canvas. Drop files on it and they are streamed into any folder under `ComfyUI/models` **on the machine ComfyUI is running on**. It was built for cloud setups like [Modal](https://modal.com) (GPU container + Volume), where your models live on a remote disk you can't just copy files onto, but it works the same on a local install, RunPod, a VPS, etc.
+A ComfyUI custom node that adds a big upload panel to your canvas. Drop files on it and they are streamed into any folder under `ComfyUI/models` **on the machine ComfyUI is running on**. where your models live on a remote disk you can't just copy files onto, but it works the same on a local install, RunPod, a VPS, etc.
 
 <!-- Add a screenshot or GIF here: -->
 <!-- ![screenshot](docs/screenshot.png) -->
