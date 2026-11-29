@@ -1,7 +1,15 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
+const VERSION = 4; // must match VERSION in __init__.py
 const ALLOWED = new Set([".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".bin", ".gguf", ".onnx", ".json", ".yaml", ".yml", ".txt"]);
+
+const QUICK = {
+  loras: ["✨", "LoRA"], checkpoints: ["🧩", "Checkpoints"], vae: ["🎨", "VAE"],
+  controlnet: ["🕹️", "ControlNet"], embeddings: ["🔤", "Embeddings"], upscale_models: ["🔍", "Upscalers"],
+  clip: ["📎", "CLIP"], clip_vision: ["👁️", "CLIP Vision"], diffusion_models: ["🧠", "Diffusion"],
+  unet: ["🧠", "UNet"], text_encoders: ["📝", "Text Enc."],
+};
 
 const STYLE = `
 .dz-root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#e8e8ee;width:100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:9px;padding:4px;overflow:hidden}
@@ -17,6 +25,12 @@ const STYLE = `
 .dz-drop:hover .dz-btn{filter:brightness(1.12)}
 .dz-sub{font-size:12px;color:#8e97ab;text-align:center}
 .dz-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:#8e97ab;flex:none}
+.dz-chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:none}
+.dz-chip{background:#262a38;border:1.5px solid #333a4f;border-radius:10px;padding:6px 4px;font-size:12px;color:#cdd3e2;cursor:pointer;text-align:center;line-height:1.25;transition:all .12s;user-select:none}
+.dz-chip:hover{border-color:#6ea8ff}
+.dz-chip.sel{background:#3b5bdb;border-color:#7da2ff;color:#fff;font-weight:600}
+.dz-chip small{display:block;font-size:10px;opacity:.65;font-weight:400}
+.dz-or{font-size:10.5px;color:#6f7890;flex:none;margin-top:-3px}
 .dz-row{display:flex;gap:8px;align-items:center;flex:none}
 .dz-select,.dz-input{flex:1;background:#1b1e29;border:1.5px solid #333a4f;border-radius:8px;color:#e8e8ee;padding:8px 9px;font-size:13px;outline:none;min-width:0;box-sizing:border-box}
 .dz-select{cursor:pointer}
@@ -125,6 +139,8 @@ app.registerExtension({
           <div class="dz-sub">click here or drag &amp; drop one or many files</div>
         </div>
         <div class="dz-label">Save to folder (inside ComfyUI/models)</div>
+        <div class="dz-chips"></div>
+        <div class="dz-or">…or pick any folder, including custom ones:</div>
         <div class="dz-row">
           <select class="dz-select"></select>
           <button class="dz-ibtn dz-refresh" type="button" title="Rescan folders">⟳</button>
@@ -150,7 +166,7 @@ app.registerExtension({
         <input type="file" multiple style="display:none" />
       `;
       const $ = (s) => root.querySelector(s);
-      const dot = $(".dz-dot"), stxt = $(".dz-stxt"), drop = $(".dz-drop"), sel = $(".dz-select");
+      const chips = $(".dz-chips"), dot = $(".dz-dot"), stxt = $(".dz-stxt"), drop = $(".dz-drop"), sel = $(".dz-select");
       const sub = $(".dz-input"), ow = $(".dz-ow"), pathEl = $(".dz-path"), warn = $(".dz-warn");
       const summary = $(".dz-summary"), big = $(".dz-big"), m1 = $(".dz-m1"), m2 = $(".dz-m2");
       const sumBar = $(".dz-summary .dz-bar>div"), queueEl = $(".dz-queue");
@@ -162,6 +178,25 @@ app.registerExtension({
         const f = currentFolder();
         const s = sub.value.trim().replace(/^\/+|\/+$/g, "");
         pathEl.textContent = f ? "→ " + f.path + (s ? "/" + s : "") + "/" : "→ (no folder selected)";
+      };
+
+      const renderChips = () => {
+        chips.innerHTML = "";
+        for (const f of state.folders) {
+          if (f.depth !== 1 || !QUICK[f.id]) continue;
+          const c = document.createElement("div");
+          c.className = "dz-chip" + (f.id === state.folder ? " sel" : "");
+          c.title = f.path;
+          c.innerHTML = `${QUICK[f.id][0]} ${QUICK[f.id][1]}<small>${f.count} file${f.count === 1 ? "" : "s"}</small>`;
+          c.onclick = () => {
+            state.folder = f.id;
+            node.properties.dz_folder = f.id;
+            sel.value = f.id;
+            renderChips(); updatePath();
+          };
+          chips.appendChild(c);
+        }
+        chips.style.display = chips.children.length ? "grid" : "none";
       };
 
       const renderSelect = () => {
@@ -182,15 +217,20 @@ app.registerExtension({
           const res = await api.fetchApi("/dropzone/info");
           if (!res.ok) throw new Error("HTTP " + res.status);
           const j = await res.json();
+          if (!Array.isArray(j.folders) || j.version !== VERSION) {
+            dot.className = "dz-dot err";
+            stxt.textContent = `Version mismatch (browser v${VERSION}, server v${j.version ?? "old"}) — restart ComfyUI and hard-refresh (Ctrl+Shift+R)`;
+            return;
+          }
           state.folders = j.folders;
           if (!currentFolder()) state.folder = state.folders.find((f) => f.id === "loras")?.id || state.folders[0]?.id;
           dot.className = "dz-dot ok";
-          stxt.textContent = `Connected · ${state.folders.length} folders in ${j.models_dir}`;
+          stxt.textContent = `Connected · v${VERSION} · ${state.folders.length} folders in ${j.models_dir}`;
           if (!j.volume_commit) {
             warn.style.display = "block";
             warn.textContent = "⚠ MODAL_VOLUME_NAME env var not set — uploads may not persist after the container stops.";
           } else warn.style.display = "none";
-          renderSelect(); updatePath();
+          renderSelect(); renderChips(); updatePath();
         } catch (e) {
           dot.className = "dz-dot err";
           stxt.textContent = "Server route not found — restart ComfyUI after installing";
@@ -356,7 +396,7 @@ app.registerExtension({
       // ---------------------------------------------------------- events
       drop.onclick = () => fileInput.click();
       fileInput.onchange = () => { enqueue([...fileInput.files]); fileInput.value = ""; };
-      sel.onchange = () => { state.folder = sel.value; node.properties.dz_folder = sel.value; updatePath(); };
+      sel.onchange = () => { state.folder = sel.value; node.properties.dz_folder = sel.value; renderChips(); updatePath(); };
       sub.oninput = updatePath;
       $(".dz-refresh").onclick = refreshInfo;
       $(".dz-clear").onclick = () => {
@@ -378,14 +418,14 @@ app.registerExtension({
       });
       root.addEventListener("wheel", (e) => e.stopPropagation(), { passive: true });
 
-      const w = node.addDOMWidget("dropzone", "dropzone", root, { serialize: false, getMinHeight: () => 600 });
-      w.computeSize = (width) => [width, 600];
-      node.setSize([470, 680]);
+      const w = node.addDOMWidget("dropzone", "dropzone", root, { serialize: false, getMinHeight: () => 700 });
+      w.computeSize = (width) => [width, 700];
+      node.setSize([470, 790]);
 
       const origConfigure = node.onConfigure;
       node.onConfigure = function () {
         const rr = origConfigure?.apply(this, arguments);
-        if (node.properties?.dz_folder) { state.folder = node.properties.dz_folder; if (state.folders.length) { renderSelect(); updatePath(); } }
+        if (node.properties?.dz_folder) { state.folder = node.properties.dz_folder; if (state.folders.length) { renderSelect(); renderChips(); updatePath(); } }
         return rr;
       };
       const origRemoved = node.onRemoved;
